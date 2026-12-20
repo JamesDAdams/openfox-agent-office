@@ -133,4 +133,29 @@ describe('OpenFoxClient', () => {
     await turn
     expect(results).toEqual([['read_file', 'file']])
   })
+
+  it('creates session and sets mode to builder', async () => {
+    const { calls } = stubFetch()
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url)
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined
+      calls.push({ url: u, body })
+      if (u.includes('/api/sessions') && init?.method === 'POST') {
+        return new Response(JSON.stringify({ session: { id: 'sess-builder-1' } }), {
+          status: 201,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const c = await client()
+    const id = await c.createSession('proj-test', undefined, 'builder')
+    expect(id).toBe('sess-builder-1')
+    expect(calls.some((call) => call.url.endsWith('/api/sessions') && (call.body as any)?.projectId === 'proj-test')).toBe(true)
+    expect(calls.some((call) => call.url.endsWith('/api/sessions/sess-builder-1/mode') && (call.body as any)?.mode === 'builder')).toBe(true)
+  })
 })

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PassThrough } from 'node:stream'
-import { readStdin, runTurn, type BridgeOptions } from './bridge.js'
+import { readStdin, runTurn, parseAgentArgv, type BridgeOptions } from './bridge.js'
 
 /** readStdin reads process.stdin; point it at a stream for the test. */
 function readStdinOn(stream: PassThrough, onMessage: (text: string) => void): () => void {
@@ -104,5 +104,137 @@ describe('runTurn session embed url reporting', () => {
     } finally {
       globalThis.fetch = originalFetch
     }
+  })
+
+  it('reuses existingSessionId on resume without calling createSession and still reports web_url', async () => {
+    const reportedHooks: Array<{ event: string; payload: any }> = []
+    let sessionCreateCalled = false
+    let modePutCalled = false
+
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('/api/projects')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ projects: [{ id: 'proj-openfox-test', workdir: '/test/workdir' }] }),
+        } as Response
+      }
+      if (u.includes('/api/sessions') && init?.method === 'PUT' && u.includes('/mode')) {
+        modePutCalled = true
+        return { ok: true, status: 200, json: async () => ({}) } as Response
+      }
+      if (u.includes('/api/sessions') && init?.method === 'POST' && !u.includes('/message') && !u.includes('/provider')) {
+        sessionCreateCalled = true
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({ session: { id: 'should-not-be-called' } }),
+        } as Response
+      }
+      if (u.includes('/hooks/claude')) {
+        const payload = init?.body ? JSON.parse(String(init.body)) : {}
+        const event = new URL(u).searchParams.get('event') ?? ''
+        reportedHooks.push({ event, payload })
+        return { ok: true, status: 200, json: async () => ({}) } as Response
+      }
+      return { ok: true, status: 200, json: async () => ({}) } as Response
+    })
+
+    const options: BridgeOptions = {
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      serverUrl: 'http://127.0.0.1:10469',
+      token: 'tok-123',
+      model: '',
+      projectId: 'proj-openfox-test',
+      workdir: '/test/workdir',
+      hookUrl: 'http://127.0.0.1:4600',
+      hookToken: 'hook-tok',
+      workerId: 'w-1',
+    }
+
+    try {
+      const write = vi.fn()
+      const ctrl = new AbortController()
+      ctrl.abort()
+
+      const resId = await runTurn(options, 'hello', write, ctrl.signal, 'resumed-session-789').catch(() => 'resumed-session-789')
+      expect(sessionCreateCalled).toBe(false)
+      expect(modePutCalled).toBe(false)
+
+      const startHook = reportedHooks.find((h) => h.event === 'SessionStart' && h.payload.session_id === 'resumed-session-789')
+      expect(startHook).toBeDefined()
+      expect(startHook?.payload.embed_url).toBe('http://127.0.0.1:10469/p/proj-openfox-test/s/resumed-session-789')
+      expect(startHook?.payload.web_url).toBe('http://127.0.0.1:10469/p/proj-openfox-test/s/resumed-session-789')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+
+  it('reports error notification hook on failure', async () => {
+    const reportedHooks: Array<{ event: string; payload: any }> = []
+
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const u = String(url)
+      if (u.includes('/api/projects')) {
+        throw new Error('network failure connecting to OpenFox')
+      }
+      if (u.includes('/hooks/claude')) {
+        const payload = init?.body ? JSON.parse(String(init.body)) : {}
+        const event = new URL(u).searchParams.get('event') ?? ''
+        reportedHooks.push({ event, payload })
+        return { ok: true, status: 200, json: async () => ({}) } as Response
+      }
+      return { ok: true, status: 200, json: async () => ({}) } as Response
+    })
+
+    const options: BridgeOptions = {
+      logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+      serverUrl: 'http://127.0.0.1:10469',
+      token: 'tok-123',
+      model: '',
+      projectId: 'proj-openfox-test',
+      workdir: '/test/workdir',
+      hookUrl: 'http://127.0.0.1:4600',
+      hookToken: 'hook-tok',
+      workerId: 'w-1',
+    }
+
+    try {
+      const write = vi.fn()
+      await expect(runTurn(options, 'fail task', write)).rejects.toThrow('network failure connecting to OpenFox')
+
+      const notifHook = reportedHooks.find((h) => h.event === 'Notification')
+      expect(notifHook).toBeDefined()
+      expect(notifHook?.payload.notification_type).toBe('error')
+      expect(notifHook?.payload.message).toContain('network failure')
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+  })
+})
+
+describe('parseAgentArgv', () => {
+  it('parses flags before -- correctly', () => {
+    const res = parseAgentArgv(['--mode', 'builder', '--resume', 'sess-123', '--', 'task prompt'])
+    expect(res.agentMode).toBe('builder')
+    expect(res.resumeSessionId).toBe('sess-123')
+    expect(res.task).toBe('task prompt')
+  })
+
+  it('does not parse flags inside prompt text after --', () => {
+    const res = parseAgentArgv(['--', 'How do I use --mode and --resume in OpenFox?'])
+    expect(res.agentMode).toBeUndefined()
+    expect(res.resumeSessionId).toBeUndefined()
+    expect(res.task).toBe('How do I use --mode and --resume in OpenFox?')
+  })
+
+  it('leaves agentMode undefined when not specified so the server decides', () => {
+    const res = parseAgentArgv([])
+    expect(res.agentMode).toBeUndefined()
+    expect(res.resumeSessionId).toBeUndefined()
+    expect(res.task).toBe('')
   })
 })

@@ -40,7 +40,7 @@ export class OpenFoxClient {
   }
 
   /** Start a session in a project, optionally pinned to a provider/model. */
-  async createSession(projectId: string, model?: string): Promise<string> {
+  async createSession(projectId: string, model?: string, mode?: string): Promise<string> {
     const body = (await this.request('/api/sessions', {
       method: 'POST',
       body: JSON.stringify({ projectId }),
@@ -48,10 +48,11 @@ export class OpenFoxClient {
     const id = body.session?.id
     if (!id) throw new Error('OpenFox did not return a session id')
 
+    if (mode) {
+      await this.setSessionMode(id, mode).catch(() => undefined)
+    }
+
     if (model) {
-      // OpenFox names a model as `providerId/model`. A bare model id means
-      // "the active provider, this model" — and an unknown one is not fatal:
-      // the session just runs on OpenFox's active selection.
       const slash = model.indexOf('/')
       await this.request(`/api/sessions/${id}/provider`, {
         method: 'POST',
@@ -61,6 +62,13 @@ export class OpenFoxClient {
       }).catch(() => undefined)
     }
     return id
+  }
+
+  async setSessionMode(sessionId: string, mode: string): Promise<void> {
+    await this.request(`/api/sessions/${encodeURIComponent(sessionId)}/mode`, {
+      method: 'PUT',
+      body: JSON.stringify({ mode }),
+    })
   }
 
   /**

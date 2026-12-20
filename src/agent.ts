@@ -8,7 +8,7 @@
  * no configuration of its own.
  */
 import { basename } from 'node:path'
-import { readStdin, runTurn, reportHook, type BridgeOptions } from './bridge.js'
+import { readStdin, runTurn, reportHook, parseAgentArgv, type BridgeOptions } from './bridge.js'
 import { OpenFoxClient } from './client.js'
 import { ensureProject } from './project.js'
 
@@ -27,12 +27,18 @@ interface BridgeConfig {
  */
 function bridgeConfig(): BridgeConfig {
   const raw = process.env['OPENFOX_AGENT_OFFICE_BRIDGE']
-  if (!raw) {
-    throw new Error(
-      'OPENFOX_AGENT_OFFICE_BRIDGE is not set: this command is run by the OpenFox Agent Office plugin.',
-    )
+  if (raw) {
+    try {
+      return JSON.parse(raw) as BridgeConfig
+    } catch {}
   }
-  return JSON.parse(raw) as BridgeConfig
+  const port = process.env['OPENFOX_PORT'] || '10369'
+  return {
+    serverUrl: `http://127.0.0.1:${port}`,
+    token: null,
+    model: '',
+    projectId: '',
+  }
 }
 
 /** A logger that goes to stderr, which the office renders as the terminal's. */
@@ -66,11 +72,9 @@ async function main(): Promise<void> {
     process.exit(2)
   }
 
-  const argv = process.argv.slice(2)
-  const resumeIdx = argv.indexOf('--resume')
-  const resumeSessionId = resumeIdx >= 0 ? argv[resumeIdx + 1] : undefined
-  const separator = argv.indexOf('--')
-  const task = separator >= 0 ? argv.slice(separator + 1).join(' ') : ''
+  const { resumeSessionId, agentMode, task } = parseAgentArgv(process.argv.slice(2))
+
+  if (agentMode) options.mode = agentMode
 
   const write = (text: string) => process.stdout.write(text)
 
@@ -82,9 +86,9 @@ async function main(): Promise<void> {
       options.workdir,
       basename(options.workdir) || 'agent-office',
     )
+    const client = new OpenFoxClient(options.serverUrl, options.token)
     if (!activeSessionId) {
-      const client = new OpenFoxClient(options.serverUrl, options.token)
-      activeSessionId = await client.createSession(projectId, options.model)
+      activeSessionId = await client.createSession(projectId, options.model, agentMode)
     }
     const webUrl = `${options.serverUrl.replace(/\/$/, '')}/p/${encodeURIComponent(projectId)}/s/${encodeURIComponent(activeSessionId)}`
     await reportHook(options, 'SessionStart', {

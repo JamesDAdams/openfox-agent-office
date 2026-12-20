@@ -41,12 +41,31 @@ export interface BridgeOptions {
   serverUrl: string
   token: string | null
   model: string
+  mode?: string
   projectId: string
   workdir: string
   /** Per-worker wiring the office hands every worker it starts. */
   hookUrl: string
   hookToken: string
   workerId: string
+}
+
+export function parseAgentArgv(argv: string[]): {
+  resumeSessionId: string | undefined
+  agentMode: string | undefined
+  task: string
+} {
+  const separator = argv.indexOf('--')
+  const flags = separator >= 0 ? argv.slice(0, separator) : argv
+  const resumeIdx = flags.indexOf('--resume')
+  const resumeSessionId = resumeIdx >= 0 ? flags[resumeIdx + 1] : undefined
+  const modeIdx = flags.indexOf('--mode')
+  // No default: the server picks the session's agent (a project may default to
+  // the read-only planner). Defaulting to `builder` here would silently grant
+  // write tools to a worker that was meant to stay read-only.
+  const agentMode = (modeIdx >= 0 ? flags[modeIdx + 1] : undefined) ?? process.env['OPENFOX_AGENT_MODE'] ?? undefined
+  const task = separator >= 0 ? argv.slice(separator + 1).join(' ') : ''
+  return { resumeSessionId, agentMode, task }
 }
 
 /**
@@ -96,7 +115,8 @@ export async function runTurn(
       options.workdir,
       basename(options.workdir) || 'agent-office',
     )
-    const sessionId = existingSessionId || (await client.createSession(projectId, options.model))
+    const mode = options.mode ?? process.env['OPENFOX_AGENT_MODE']
+    const sessionId = existingSessionId || (await client.createSession(projectId, options.model, mode))
     const webUrl = `${options.serverUrl.replace(/\/$/, '')}/p/${encodeURIComponent(projectId)}/s/${encodeURIComponent(sessionId)}`
 
     await reportHook(options, HOOK.sessionStart, {
