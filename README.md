@@ -1,6 +1,7 @@
 # Agent Office for OpenFox
 
-Runs [Agent Office](https://github.com/AgentSystemLabs/agent-office) from
+Runs [Agent Office](https://github.com/JamesDAdams/agent-office) (the OpenFox fork: `openfox`
+agent provider, `src/server/openfox/` integrations, the Office (10 Meeting Rooms) map) from
 OpenFox — a 3D office where coding agents sit at desks — and makes every worker
 in it an **OpenFox session**.
 
@@ -52,8 +53,13 @@ npm install && npm run build
 
 then install the path in OpenFox's Plugins tab and enable it.
 
-The first click in `managed` mode clones and builds Agent Office (a few minutes); after that it
-starts in seconds.
+In `managed` mode the first click clones the OpenFox fork of Agent Office and builds it (a few
+minutes); after that it starts in seconds. Each later start fetches the fork's latest commit,
+rebuilds when the sources changed, and installs `docs/maps/office.json` as
+`<dataDir>/maps/office.json` (`~/agent-office/.agent-office/maps/office.json`, or under
+`$AGENT_OFFICE_HOME`) so **Office (10 Meeting Rooms)** is in ⚙️ Settings → Building → Map. An
+existing `office.json` there is never overwritten. `local` checkouts are never fetched or updated;
+use **Rebuild from source** after pulling one yourself.
 
 ## Notes
 

@@ -30,7 +30,7 @@ src/
 ├── discover.ts   # OpenFox installation discovery
 ├── office.ts     # Agent Office process management
 ├── project.ts    # Projects/worktrees management
-├── provision.ts  # Provisioning (clone/build)
+├── provision.ts  # Provisioning (clone/fetch/build, copies docs/maps/office.json)
 ├── settings.ts   # Plugin settings definition
 └── types.ts      # Shared TypeScript types
 ```
@@ -40,7 +40,8 @@ src/
 - **Modify Agent Office ↔ OpenFox bridge** → `src/bridge.ts`
 - **Modify HTTP/WS client** → `src/client.ts`
 - **Add a setting** → `src/settings.ts`
-- **Modify provisioning** → `src/provision.ts`
+- **Modify provisioning** → `src/provision.ts` (managed clones `JamesDAdams/agent-office`, the OpenFox fork: upstream has no `openfox` provider, no `src/server/openfox/` and no `docs/maps/office.json`)
+- **Change the Office map shipped to the office** → `OFFICE_MAP_PATH` in `src/provision.ts`
 
 ## Conventions
 
@@ -63,7 +64,8 @@ src/
 
 - `dist/index.js` is the entry point loaded by OpenFox, not `src/`.
 - The plugin runs in-process inside OpenFox with full Node privileges.
-- Three launch modes: `managed` (auto-install), `global` (existing CLI), `local` (cloned repo).
+- Three launch modes: `managed` (clone/update/build from `JamesDAdams/agent-office`), `global` (existing CLI), `local` (the user's own checkout, never fetched).
+- `managed` keeps the office updated (`updateOfficeCheckout`: fetch + reset --hard the remote head) and copies `docs/maps/office.json` to `<dataDir>/maps/office.json` (dataDir = `$AGENT_OFFICE_HOME` or `~/agent-office`, plus `.agent-office`), without overwriting an existing map.
 
 ## Do Not Read / Do Not Touch
 

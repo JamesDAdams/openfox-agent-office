@@ -1,6 +1,6 @@
 {
   "name": "openfox-agent-office",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Runs Agent Office as an OpenFox plugin and drives its workers with OpenFox's own LLM providers.",
   "type": "module",
   "main": "./dist/index.js",
