@@ -135,7 +135,7 @@ export async function register(registry: PluginRegistry): Promise<void> {
     id: 'open-office',
     slot: 'plugin.menu',
     label: { en: 'Agent Office', fr: 'Agent Office' },
-    icon: 'building',
+    icon: AGENT_OFFICE_ICON_SVG,
     tooltip: {
       en: 'Open Agent Office, where OpenFox agents work at desks',
       fr: 'Ouvrir Agent Office, où les agents OpenFox travaillent à des bureaux',
