@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildHeaderButton, register } from './index.js'
+import { AGENT_OFFICE_ICON_SVG, buildHeaderButton, register } from './index.js'
 import type { PluginRegistry, PluginUiComponent } from './types.js'
 
 function createRegistry(settings: Record<string, string | number | boolean> = {}) {
@@ -50,10 +50,12 @@ describe('openfox-agent-office', () => {
     const { registry, calls } = createRegistry()
     await register(registry as unknown as PluginRegistry)
 
-    const action = (calls.uiAction as Array<{ id: string; slot: string; onActivate: { kind: string; method: string } }>)[0]!
+    const action = (calls.uiAction as Array<{ id: string; slot: string; icon?: string; onActivate: { kind: string; method: string } }>)[0]!
     expect(action.id).toBe('open-office')
     expect(action.slot).toBe('plugin.menu')
     expect(action.onActivate).toEqual({ kind: 'rpc', method: 'office.showPanel' })
+    // The menu row shows the office's own glyph, not an icon name OpenFox doesn't know (that fell back to the missing-icon box).
+    expect(action.icon).toBe(AGENT_OFFICE_ICON_SVG)
 
     const panels = calls.uiPanel as Array<{ id: string; kind: string }>
     expect(panels.some((p) => p.id === 'office-panel')).toBe(true)
